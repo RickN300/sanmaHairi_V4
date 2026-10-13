@@ -1,0 +1,181 @@
+<!doctype html>
+
+<html lang="ja">
+<head>
+	<meta charset="UTF-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1.0">
+	<title>三麻 牌理ツール</title>
+	<link rel="stylesheet" href="index.css">
+	<script src="ukeire.js"></script>
+</head>
+<body>
+	<main class="frame">
+
+```
+	<header class="toolbar">
+		<div class="brand">
+			<span class="brand-mark">三</span>
+			<span>三人麻雀 牌理</span>
+		</div>
+
+		<button class="link-button" id="newGame">新規</button>
+
+		<span class="separator">|</span>
+
+		<label for="handInput">手牌</label>
+
+		<input
+			id="handInput"
+			value=""
+			aria-label="手牌文字列"
+			placeholder="自動生成"
+			spellcheck="false"
+		>
+
+		<button class="small-button" id="applyHand">OK</button>
+
+		<span class="status" id="status">
+			三麻・配牌を生成しました
+		</span>
+	</header>
+
+
+	<section class="board">
+
+		<div class="mode-row">
+			<span>三麻</span>
+			<b>配牌 13枚</b>
+			<span>/</span>
+			<span>ツモ後 14枚</span>
+			<span class="rule-note">
+				萬子は 2〜8 を使用しません
+			</span>
+		</div>
+
+
+		<div class="hand-area">
+			<div class="caption">
+				現在の手牌
+				<span id="handCount">13枚</span>
+			</div>
+
+			<div class="hand-line">
+				<div
+					class="tiles"
+					id="handTiles"
+					aria-live="polite"
+				></div>
+			</div>
+		</div>
+
+
+		<div class="instruction">
+			牌をクリックすると、その牌を捨てて山から新しい牌をツモります。
+			ツモ牌もクリックできます。
+		</div>
+
+
+		<div class="result-heading">
+
+			<button
+				class="result-toggle"
+				id="candidateToggle"
+				type="button"
+				aria-expanded="true"
+				aria-controls="candidateList"
+			>
+				打牌候補と受け入れ
+				<span aria-hidden="true">▲</span>
+			</button>
+
+			<span
+				class="analysis-mode"
+				id="analysisModeLabel"
+			>
+				現在：標準形のみ
+			</span>
+
+			<a
+				href="#"
+				id="standardLink"
+			>
+				七対子・国士無双も含める
+			</a>
+
+		</div>
+
+
+		<div
+			class="candidate-list"
+			id="candidateList"
+		></div>
+
+
+		<div class="history-wrap">
+			<div class="history-label">
+				操作履歴
+			</div>
+
+			<textarea
+				id="history"
+				readonly
+			></textarea>
+		</div>
+
+
+		<div class="controls">
+
+			<button
+				class="secondary-button"
+				id="resetButton"
+			>
+				配牌を引き直す
+			</button>
+
+			<span class="wall-label">
+				残り山
+				<b id="wallCount">55</b>
+				枚
+			</span>
+
+		</div>
+
+	</section>
+
+
+	<section class="notes">
+
+		<p>
+			- m=萬子、p=筒子、s=索子、z=字牌、0=赤牌
+		</p>
+
+		<p>
+			- 三麻では萬子の2〜8を除外し、北は抜きドラとして扱います
+		</p>
+
+		<p>
+			- 手牌またはツモ牌をクリックすると、その牌を捨てて次の牌をツモります
+		</p>
+
+		<p>
+			- 手牌を文字列で入力して OK を押すと、その配牌を解析します
+		</p>
+
+		<p>
+			- 標準形モードでは通常形のみを解析します
+		</p>
+
+		<p>
+			- 特殊形込みモードでは通常形・七対子・国士無双を解析します
+		</p>
+
+	</section>
+
+</main>
+
+
+<script src="index.js"></script>
+```
+
+</body>
+</html>
