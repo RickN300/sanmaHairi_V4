@@ -1,959 +1,287 @@
-const tileTypes = [
-  
-  ...Array.from(
-    { length: 9 },
-    (_, index) => `${index + 1}m`,
-  ),
-  
-  ...Array.from(
-    { length: 9 },
-    (_, index) => `${index + 1}p`,
-  ),
-  
-  ...Array.from(
-    { length: 9 },
-    (_, index) => `${index + 1}s`,
-  ),
-  
-  ...Array.from(
-    { length: 7 },
-    (_, index) => `${index + 1}z`,
-  ),
-  
-];
-
-const displayMap = {
-  m: "萬",
-  p: "筒",
-  s: "索",
-  z: "",
-};
+const HAND_SIZE = 13;
+const COPIES_PER_TILE = 4;
+const tileTypes = ["m", "p", "s", "z"].flatMap((suit) =>
+  Array.from({ length: suit === "z" ? 7 : 9 }, (_, i) => `${i + 1}${suit}`),
+);
+const sanmaTileTypes = Ukeire.getSanmaTileTypes(tileTypes);
 
 const gameState = {
   hand: [],
   drawnTile: null,
   wall: [],
-  history: [],
+  discards: [],
 };
 
-/*
+const handInput = document.getElementById("handInput");
+const handTiles = document.getElementById("handTiles");
+const handCount = document.getElementById("handCount");
+const wallCount = document.getElementById("wallCount");
+const discardList = document.getElementById("history");
+const statusElement = document.getElementById("status");
+const candidateList = document.getElementById("candidateList");
+const candidateToggle = document.getElementById("candidateToggle");
+const analysisModeLabel = document.getElementById("analysisModeLabel");
+const modeToggle = document.getElementById("standardLink");
 
-* ==========================================
-* 解析モード
-* ==========================================
-*
-* standard
-* 通常形のみ
-*
-* all
-* 通常形 + 七対子 + 国士無双
-*/
+const analysisWorker = new Worker("shanten-worker.js");
 let analysisMode = "standard";
-
-const handTiles =
-document.getElementById("handTiles");
-
-const candidateList =
-document.getElementById("candidateList");
-
-const historyElement =
-document.getElementById("history");
-
-const candidateToggle =
-document.getElementById("candidateToggle");
-
-const analysisWorker =
-new Worker("shanten-worker.js");
-
 let latestAnalysisRequestId = 0;
 
-/*
-
-* ==========================================
-* 三麻用の牌山を生成
-* ==========================================
-*/
+// 牌山と手牌入力
 function sanmaWall() {
-  
-  const usable = tileTypes.filter(
-    tile =>
-      tile[1] !== "m" ||
-    tile[0] === "1" ||
-    tile[0] === "9",
-  );
-  
-  return usable
-  .flatMap(tile => Array(4).fill(tile))
-  .sort(() => Math.random() - 0.5);
+  return sanmaTileTypes
+    .flatMap((tile) => Array(COPIES_PER_TILE).fill(tile))
+    .sort(() => Math.random() - 0.5);
 }
 
-/*
-
-* ==========================================
-* 牌の表示文字列
-* ==========================================
-*/
-function formatTile(tile) {
-  
-  if (!tile) {
-    return "?";
-  }
-  
-  return tile.endsWith("z")
-  ? "東南西北白發中"[Number(tile[0]) - 1]
-  : `${tile[0]}${displayMap[tile[1]]}`;
-}
-
-/*
-
-* ==========================================
-* 牌のCSSクラス
-* ==========================================
-*/
-function tileClass(tile) {
-  
-  if (!tile) {
-    return "";
-  }
-  
-  return tile[1] === "s"
-  ? "souzu"
-  : tile[1] === "z"
-  ? "honor"
-  : tile[1] === "m"
-  ? "manzu"
-  : "pinzu";
-}
-
-/*
-
-* ==========================================
-* 牌画像のSprite設定
-* ==========================================
-*/
-function spriteStyle(tile) {
-  
-  if (!tile) {
-    return "";
-  }
-  
-  const suit = tile[1];
-  
-  if (suit === "z") {
-    
-    const number = Number(tile[0]);
-    
-    return number <= 4
-    ? `background-image:url('paiImage/ma-jan4_sufonpai.png');background-position:${((number - 1) / 3) * 100}% center;background-size:400% 100%`
-    : `background-image:url('paiImage/ma-jan5_sangenpai.png');background-position:${((number - 5) / 2) * 100}% center;background-size:300% 100%`;
-    
-  }
-  
-  const image =
-`paiImage/ma-jan${suit === "m" ? 1 : suit === "p" ? 2 : 3}_${suit === "m" ? "manzu" : suit === "p" ? "pinzu" : "souzu"}.png`;
-  
-  return `background-image:url('${image}');background-position:${((Number(tile[0]) - 1) / 8) * 100}% center;background-size:900% 100%`;
-}
-
-/*
-
-* ==========================================
-* 牌HTML
-* ==========================================
-*/
-function renderTile(
-  tile,
-  index,
-  mini = false,
-  additionalClass = "",
-) {
-  
-  return `<span class="${mini ? "mini-tile" : "tile"} ${tileClass(tile)} image-tile ${additionalClass}" style="${spriteStyle(tile)}" data-index="${index}" role="img" aria-label="${formatTile(tile)}"></span>`;
-}
-
-/*
-
-* ==========================================
-* 画面描画
-* ==========================================
-*/
-function render() {
-  
-  handTiles.innerHTML =
-  gameState.hand
-  .map(
-    (tile, index) =>
-      renderTile(tile, index),
-  )
-  .join("") +
-  
-  
-  (
-    gameState.drawnTile
-    ? renderTile(
-      gameState.drawnTile,
-      gameState.hand.length,
-      false,
-      "drawn-tile",
-    )
-    : ""
-  );
-  
-  
-  handTiles
-  .querySelectorAll(
-".tile:not(.drawn-tile)",
-  )
-  .forEach(element =>
-    
-    
-    element.addEventListener(
-      "click",
-      () =>
-        discardAndDraw(
-        Number(element.dataset.index),
-      ),
-    ),
-    
-  );
-  
-  handTiles
-  .querySelector(".drawn-tile")
-  ?.addEventListener(
-"click",
-    discardDrawnTile,
-  );
-  
-  document.getElementById(
-"handCount",
-  ).textContent =
-`${gameState.hand.length + (gameState.drawnTile ? 1 : 0)}枚`;
-  
-  document.getElementById(
-"wallCount",
-  ).textContent =
-  gameState.wall.length;
-  
-  historyElement.value =
-  gameState.history.join("\n");
-}
-
-/*
-
-* ==========================================
-* 初期配牌
-* ==========================================
-*/
-function makeOpeningHand() {
-  
-  gameState.wall =
-  sanmaWall();
-  
-  gameState.hand =
-  gameState.wall
-  .splice(0, 13)
-  .sort(tileSort);
-  
-  gameState.drawnTile =
-  gameState.wall.pop() || null;
-  
-  gameState.history = [
-"配牌を自動生成しました",
-`初回ツモ: ${formatTile(gameState.drawnTile)}`,
-  ];
-  
-  document.getElementById(
-"status",
-  ).textContent =
-"三麻・14枚で牌を選択してください";
-  
-  showCandidates();
-  
-  render();
-}
-
-/*
-
-* ==========================================
-* 手牌を除いた牌山を作る
-* ==========================================
-*/
-function createWallWithoutHand(hand) {
-  
-  const remainingWall =
-  sanmaWall();
-  
-  hand.forEach(tile => {
-    
-    
-    const tileIndex =
-    remainingWall.indexOf(tile);
-    
-    if (tileIndex !== -1) {
-      remainingWall.splice(
-        tileIndex,
-        1,
-      );
-    }
-    
-    
-  });
-  
-  return remainingWall;
-}
-
-/*
-
-* ==========================================
-* 牌のソート
-* ==========================================
-*/
 function tileSort(first, second) {
-  
-  return (
-    tileTypes.indexOf(first) -
-    tileTypes.indexOf(second)
-  );
+  return tileTypes.indexOf(first) - tileTypes.indexOf(second);
 }
 
-/*
+function parseHandText(text) {
+  if (!/^(?:[0-9]+[mpsz])+$/.test(text)) return [];
 
-* ==========================================
-* 解析結果の表示
-* ==========================================
-*/
-function renderAnalysisResult(analysis) {
-  
-  if (analysis.isAgari) {
-    
-    let agariText =
-    "和了";
-    
-    let agariDescription =
-    "完成形です";
-    
-    /*
-    * モードによって説明を変える
-    */
-    if (analysisMode === "standard") {
-      
-      agariDescription =
-      "4面子1雀頭の完成形です";
-      
-    } else {
-      
-      agariDescription =
-      "通常形・七対子・国士無双のいずれかの完成形です";
-    }
-    
-    candidateList.innerHTML =
-    `<div class="agari-message">
-    <strong>${agariText}</strong>
-    <span>${agariDescription}</span>
-  </div>`;
-    
-    document.getElementById(
-      "status",
-    ).textContent =
-    "和了形です";
-    
-    return;
-    
+  const tiles = [];
+  for (const [, ranks, suit] of text.matchAll(/([0-9]+)([mpsz])/g)) {
+    for (const rank of ranks) tiles.push(rank + suit);
   }
-  
-  document.getElementById(
-"status",
-  ).textContent =
-  analysisMode === "all"
-  ? "特殊形込みで解析完了"
-  : "標準形で解析完了";
-  
-  const candidates =
-  analysis.candidates;
-  
-  candidateList.innerHTML =
-  candidates
-  
-  
-  .map((candidate, index) => {
-    
-    const accepted = [
-      ...candidate.improving,
-      ...candidate.winning,
-    ];
-    
-    
-    return `
-      <div class="candidate">
-    
-        <span class="discard-label">
-          打
-          ${renderTile(
-    candidate.discarded,
-    index,
-    true,
-  )}
-        </span>
-  
-        <span>受 [</span>
-  
-        <span class="acceptance">
-          ${
-  accepted
-  .map(
-    (item, itemIndex) =>
-      `${renderTile(
-      item.tile,
-      itemIndex,
-      true,
-    )}
-                  <small class="tile-count">
-                    ×${item.count}
-                  </small>`,
-  )
-  .join("") ||
-  "なし"
-}
-        </span>
-
-        <span>]</span>
-
-        <span class="ukeire-total">
-          ${candidate.total}枚
-        </span>
-
-        <span class="shanten">
-          <strong>
-            ${
-candidate.shanten <= 0
-? "聴牌"
-: `${candidate.shanten}向聴`
-}
-          </strong>
-        </span>
-
-      </div>
-    `;
-})
-.join("");
-
-
+  return tiles;
 }
 
-/*
+function isValidSanmaHand(hand) {
+  if (hand.length !== HAND_SIZE && hand.length !== HAND_SIZE + 1) return false;
 
-* ==========================================
-* 解析モード表示
-* ==========================================
-*/
-function showCandidates() {
-  
-  const analysisModeLabel =
-  document.getElementById(
-"analysisModeLabel",
-  );
-  
-  const modeToggle =
-  document.getElementById(
-"standardLink",
-  );
-  
-  const isAllMode =
-  analysisMode === "all";
-  
-  /*
-  
-  * ラベル
-  */
-  analysisModeLabel.textContent =
-  isAllMode
-  ? "現在：特殊形込み"
-  : "現在：標準形のみ";
-  
-  /*
-  
-  * CSSクラス
-  *
-  * kan-modeはもう使わない
-  */
-  analysisModeLabel.classList.toggle(
-    "all-mode",
-    isAllMode,
-  );
-  
-  /*
-  
-  * 切り替えリンク
-  */
-  modeToggle.textContent =
-  isAllMode
-  ? "標準形のみに戻す"
-  : "七対子・国士無双も含める";
-  
+  const counts = new Map();
+  for (const tile of hand) {
+    if (!sanmaTileTypes.includes(tile)) return false;
+    const count = (counts.get(tile) ?? 0) + 1;
+    if (count > COPIES_PER_TILE) return false;
+    counts.set(tile, count);
+  }
+  return true;
+}
+
+function createWallWithoutHand(hand) {
+  const wall = sanmaWall();
+  for (const tile of hand) {
+    const index = wall.indexOf(tile);
+    if (index !== -1) wall.splice(index, 1);
+  }
+  return wall;
+}
+
+// 配牌・打牌
+function drawTile() {
+  return gameState.wall.pop() ?? null;
+}
+
+function makeOpeningHand() {
+  gameState.wall = sanmaWall();
+  gameState.hand = gameState.wall.splice(0, HAND_SIZE).sort(tileSort);
+  gameState.drawnTile = drawTile();
+  gameState.discards = [];
+  statusElement.textContent = "三麻・14枚で牌を選択してください";
+  refreshHand();
+}
+
+function applyTextHand() {
+  const input = handInput.value.trim();
+  const hand = parseHandText(input);
+  if (!isValidSanmaHand(hand)) {
+    statusElement.textContent =
+      "13枚または14枚の三麻用手牌を入力してください（同じ牌は4枚まで）。";
+    return;
+  }
+
+  // 14枚入力時は並べ替え前の末尾がツモ牌。山からは入力分をすべて除く。
+  gameState.wall = createWallWithoutHand(hand);
+  gameState.hand = hand.slice(0, HAND_SIZE).sort(tileSort);
+  gameState.drawnTile = hand[HAND_SIZE] ?? drawTile();
+  gameState.discards = [];
+  refreshHand();
+}
+
+function discardAndDraw(index) {
+  const { hand, drawnTile, discards } = gameState;
+  const isDrawnTile = index === hand.length;
+  let discarded = drawnTile;
+
+  if (!isDrawnTile) {
+    [discarded] = hand.splice(index, 1);
+    if (drawnTile) hand.push(drawnTile);
+    hand.sort(tileSort);
+  }
+
+  gameState.drawnTile = drawTile();
+  discards.push(discarded);
+  const from = formatTile(discarded);
+  const to = formatTile(gameState.drawnTile);
+  statusElement.textContent = isDrawnTile
+    ? `${from} をツモ切りしました`
+    : `${from} を捨てて ${to} をツモりました`;
+  refreshHand();
+}
+
+// 牌の表示
+const suits = {
+  m: { label: "萬", className: "manzu", image: "ma-jan1_manzu.png" },
+  p: { label: "筒", className: "pinzu", image: "ma-jan2_pinzu.png" },
+  s: { label: "索", className: "souzu", image: "ma-jan3_souzu.png" },
+  z: { className: "honor" },
+};
+
+function formatTile(tile) {
+  if (!tile) return "?";
+  return tile[1] === "z"
+    ? "東南西北白發中"[Number(tile[0]) - 1]
+    : tile[0] + suits[tile[1]].label;
+}
+
+function spriteStyle(tile) {
+  const rank = Number(tile[0]);
+  const suit = tile[1];
+  let image = suits[suit].image;
+  let firstRank = 1;
+  let columns = 9;
+
+  // 風牌と三元牌は別の画像に収録されている。
+  if (suit === "z") {
+    const isWind = rank <= 4;
+    image = isWind ? "ma-jan4_sufonpai.png" : "ma-jan5_sangenpai.png";
+    firstRank = isWind ? 1 : 5;
+    columns = isWind ? 4 : 3;
+  }
+
+  const position = ((rank - firstRank) / (columns - 1)) * 100;
+  return `background-image:url('paiImage/${image}');background-position:${position}% center;background-size:${columns * 100}% 100%`;
+}
+
+function renderTile(tile, index, { mini = false, drawn = false } = {}) {
+  const classes = [mini ? "mini-tile" : "tile", suits[tile[1]].className, "image-tile"];
+  if (drawn) classes.push("drawn-tile");
+  return `<span class="${classes.join(" ")}" style="${spriteStyle(tile)}"
+    data-index="${index}" role="img" aria-label="${formatTile(tile)}"></span>`;
+}
+
+function refreshHand() {
+  requestAnalysis();
+
+  const { hand, drawnTile, wall, discards } = gameState;
+  const tiles = hand.map((tile, index) => renderTile(tile, index));
+  if (drawnTile) tiles.push(renderTile(drawnTile, hand.length, { drawn: true }));
+
+  handTiles.innerHTML = tiles.join("");
+  handCount.textContent = `${tiles.length}枚`;
+  wallCount.textContent = wall.length;
+  discardList.innerHTML = discards
+    .map((tile, index) => `<li>${renderTile(tile, index)}</li>`)
+    .join("");
+}
+
+// 解析結果
+function renderAcceptedTile({ tile, count }, index) {
+  return `${renderTile(tile, index, { mini: true })}
+    <small class="tile-count">×${count}</small>`;
+}
+
+function renderCandidate(candidate, index) {
+  const { discarded, improving, winning, total, shanten } = candidate;
+  const accepted = [...improving, ...winning].map(renderAcceptedTile).join("");
+  const shantenLabel = shanten <= 0 ? "聴牌" : `${shanten}向聴`;
+
+  return `
+    <div class="candidate">
+      <span class="discard-label">打 ${renderTile(discarded, index, { mini: true })}</span>
+      <span>受 [</span>
+      <span class="acceptance">${accepted || "なし"}</span>
+      <span>]</span>
+      <span class="ukeire-total">${total}枚</span>
+      <span class="shanten"><strong>${shantenLabel}</strong></span>
+    </div>
+  `;
+}
+
+function renderAnalysisResult({ isAgari, candidates }) {
+  const includeSpecial = analysisMode === "all";
+  if (isAgari) {
+    const description = includeSpecial
+      ? "通常形・七対子・国士無双のいずれかの完成形です"
+      : "4面子1雀頭の完成形です";
+    candidateList.innerHTML = `
+      <div class="agari-message">
+        <strong>和了</strong>
+        <span>${description}</span>
+      </div>`;
+    statusElement.textContent = "和了形です";
+    return;
+  }
+
+  statusElement.textContent = includeSpecial ? "特殊形込みで解析完了" : "標準形で解析完了";
+  candidateList.innerHTML = candidates.map(renderCandidate).join("");
+}
+
+function renderAnalysisMode() {
+  const includeSpecial = analysisMode === "all";
+  analysisModeLabel.textContent = includeSpecial ? "現在：特殊形込み" : "現在：標準形のみ";
+  analysisModeLabel.classList.toggle("all-mode", includeSpecial);
+  modeToggle.textContent = includeSpecial ? "標準形のみに戻す" : "七対子・国士無双も含める";
   modeToggle.setAttribute(
-"aria-label",
-    isAllMode
-    ? "標準形のみに戻す"
-    : "七対子・国士無双を含める",
+    "aria-label",
+    includeSpecial ? "標準形のみに戻す" : "七対子・国士無双を含める",
   );
-  
-  const fourteenTiles = [
-    ...gameState.hand,
-    ...(
-      gameState.drawnTile
-      ? [gameState.drawnTile]
-      : []
-    ),
-  ];
-  
-  if (fourteenTiles.length === 0) {
-    candidateList.innerHTML =
-    `<div class="empty-result">
-    牌を選択すると候補を表示します
-  </div>`;
-    
+}
+
+// Web Worker との通信
+function requestAnalysis() {
+  const { hand, drawnTile, wall } = gameState;
+  const tiles = drawnTile ? [...hand, drawnTile] : [...hand];
+  if (tiles.length === 0) {
+    candidateList.innerHTML = '<div class="empty-result">牌を選択すると候補を表示します</div>';
     return;
   }
-  
-  const requestId =
-  ++latestAnalysisRequestId;
-  
-  document.getElementById(
-"status",
-  ).textContent =
-"牌理を計算中…";
-  
-  /*
-  
-  * ukeire.js の新しいAPIに合わせる
-  */
+
+  statusElement.textContent = "牌理を計算中…";
   analysisWorker.postMessage({
-    
-    
-    requestId,
-    
-    
-    
-    hand: fourteenTiles,
-    
-    wall: gameState.wall,
-    
+    requestId: ++latestAnalysisRequestId,
+    hand: tiles,
+    wall,
     tileTypes,
-    
-    options: {
-      shantenMode: analysisMode,
-    },
-    
-    
+    options: { shantenMode: analysisMode },
   });
 }
 
-/*
+analysisWorker.addEventListener("message", ({ data }) => {
+  // 連続して打牌やモード変更をした場合は、最後の依頼だけを反映する。
+  if (data.requestId === latestAnalysisRequestId) renderAnalysisResult(data.analysis);
+});
 
-* ==========================================
-* Workerから解析結果を受信
-* ==========================================
-*/
-analysisWorker.addEventListener(
-  "message",
-  event => {
-    
-    if (
-      event.data.requestId !==
-      latestAnalysisRequestId
-    ) {
-      return;
-    }
-    
-    renderAnalysisResult(
-      event.data.analysis,
-    );
-  },
-);
+analysisWorker.addEventListener("error", () => {
+  statusElement.textContent = "牌理計算に失敗しました";
+});
 
-analysisWorker.addEventListener(
-"error",
-  () => {
-    
-    
-    document.getElementById(
-      "status",
-    ).textContent =
-    "牌理計算に失敗しました";
-    
-    
-  },
-);
+// 再描画で牌の要素が入れ替わるため、クリックは親要素で受け取る。
+handTiles.addEventListener("click", (event) => {
+  const tile = event.target.closest(".tile");
+  if (tile) discardAndDraw(Number(tile.dataset.index));
+});
 
-/*
+document.getElementById("newGame").addEventListener("click", makeOpeningHand);
+document.getElementById("resetButton").addEventListener("click", makeOpeningHand);
+document.getElementById("applyHand").addEventListener("click", applyTextHand);
 
-* ==========================================
-* 手牌から打牌してツモ
-* ==========================================
-*/
-function discardAndDraw(index) {
-  
-  /*
-  
-  * ツモ牌を手牌へ入れる
-  */
-  if (gameState.drawnTile) {
-    gameState.hand.push(
-      gameState.drawnTile,
-    );
-  }
-  
-  const discardedTile =
-  gameState.hand.splice(
-    index,
-    1,
-  )[0];
-  
-  gameState.drawnTile =
-  gameState.wall.pop() || null;
-  
-  gameState.hand.sort(
-    tileSort,
-  );
-  
-  gameState.history.unshift(
-`打牌: ${formatTile(discardedTile)} → ツモ: ${formatTile(gameState.drawnTile)}（残り${gameState.wall.length}枚）`,
-  );
-  
-  document.getElementById(
-"status",
-  ).textContent =
-`${formatTile(discardedTile)} を捨てて ${formatTile(gameState.drawnTile)} をツモりました`;
-  
-  showCandidates();
-  
-  render();
-}
+candidateToggle.addEventListener("click", () => {
+  const expanded = candidateToggle.getAttribute("aria-expanded") === "true";
+  candidateToggle.setAttribute("aria-expanded", String(!expanded));
+  candidateList.hidden = expanded;
+  candidateToggle.querySelector("span").textContent = expanded ? "▼" : "▲";
+});
 
-/*
+modeToggle.addEventListener("click", (event) => {
+  event.preventDefault();
+  analysisMode = analysisMode === "standard" ? "all" : "standard";
+  renderAnalysisMode();
+  requestAnalysis();
+});
 
-* ==========================================
-* ツモ切り
-* ==========================================
-*/
-function discardDrawnTile() {
-  
-  if (!gameState.drawnTile) {
-    return;
-  }
-  
-  const discardedTile =
-  gameState.drawnTile;
-  
-  gameState.drawnTile =
-  gameState.wall.pop() || null;
-  
-  gameState.history.unshift(
-`ツモ切り: ${formatTile(discardedTile)} → ツモ: ${formatTile(gameState.drawnTile)}（残り${gameState.wall.length}枚）`,
-  );
-  
-  document.getElementById(
-"status",
-  ).textContent =
-`${formatTile(discardedTile)} をツモ切りしました`;
-  
-  showCandidates();
-  
-  render();
-}
-
-/*
-
-* ==========================================
-* 手牌文字列を適用
-* ==========================================
-*/
-function applyTextHand() {
-  
-  const input =
-  document
-  .getElementById("handInput")
-  .value
-  .trim();
-  
-  const hand =
-  parseHandText(input);
-  
-  if (
-    !isValidSanmaHand(
-      input,
-      hand,
-    )
-  ) {
-    
-    
-    document.getElementById(
-      "status",
-    ).textContent =
-    "13枚の三麻用手牌を入力してください（同じ牌は4枚まで）";
-    
-    return;
-    
-    
-  }
-  
-  /*
-  
-  * 入力済み牌を山から除外
-  */
-  gameState.wall =
-  createWallWithoutHand(
-    hand,
-  );
-  
-  gameState.hand =
-  hand.sort(tileSort);
-  
-  gameState.drawnTile =
-  gameState.wall.pop() || null;
-  
-  gameState.history.unshift(
-`手牌を入力: ${input}`,
-`ツモ: ${formatTile(gameState.drawnTile)}`,
-  );
-  
-  showCandidates();
-  
-  render();
-}
-
-/*
-
-* ==========================================
-* 手牌文字列を牌配列に変換
-* ==========================================
-*/
-function parseHandText(handText) {
-  
-  if (
-    !/^(?:[0-9]+[mpsz])*$/.test(
-      handText,
-    )
-  ) {
-    return [];
-  }
-  
-  const groupedTiles =
-  handText.match(
-/([0-9]+)([mpsz])/g,
-  ) || [];
-  
-  return groupedTiles.flatMap(
-    group => {
-      
-      
-      const suit =
-      group.at(-1);
-      
-      
-      return group
-      .slice(0, -1)
-      .split("")
-      .map(
-        number =>
-          `${number}${suit}`,
-      );
-    },
-    
-    
-  );
-}
-
-/*
-
-* ==========================================
-* 三麻で使用できる牌か
-* ==========================================
-*/
-function isUsableSanmaTile(tile) {
-  
-  return (
-    tile[1] !== "m" ||
-    tile[0] === "1" ||
-    tile[0] === "9"
-  );
-}
-
-/*
- * ==========================================
- * 手牌文字列を適用
- * ==========================================
- */
-function applyTextHand() {
-  const input = document
-    .getElementById("handInput")
-    .value
-    .trim();
-
-  const hand = parseHandText(input);
-
-  // 13枚または14枚の入力を検証する
-  if (!isValidSanmaHand(input, hand)) {
-    document.getElementById("status").textContent =
-      "13枚または14枚の三麻用手牌を入力してください（同じ牌は4枚まで）。";
-
-    return;
-  }
-
-  /*
-   * 入力された牌を牌山から除外する
-   * 14枚入力の場合はツモ牌も除外する
-   */
-  gameState.wall = createWallWithoutHand(hand);
-
-  if (hand.length === 14) {
-    /*
-     * 14枚入力：
-     * 先頭13枚を手牌、最後の1枚をツモ牌にする
-     */
-    gameState.hand = hand
-      .slice(0, 13)
-      .sort(tileSort);
-
-    gameState.drawnTile = hand[13];
-  } else {
-    /*
-     * 13枚入力：
-     * 従来どおり、牌山からツモ牌を取得する
-     */
-    gameState.hand = [...hand].sort(tileSort);
-
-    gameState.drawnTile =
-      gameState.wall.pop() || null;
-  }
-
-  gameState.history.unshift(
-    `手牌を入力: ${input}`,
-    `ツモ: ${formatTile(gameState.drawnTile)}`,
-  );
-
-  showCandidates();
-  render();
-}
-
-
-  /*
-  * ==========================================
-  * 手牌入力の妥当性チェック
-  * ==========================================
-  */
-  function isValidSanmaHand(handText, hand) {
-    const tileCounts = Object.fromEntries(
-      tileTypes.map((tile) => [tile, 0]),
-    );
-
-    hand.forEach((tile) => {
-      if (tileCounts[tile] !== undefined) {
-        tileCounts[tile] += 1;
-      }
-    });
-
-    return (
-      handText.length > 0 &&
-      (hand.length === 13 || hand.length === 14) &&
-      hand.every(
-        (tile) =>
-          tileTypes.includes(tile) &&
-          isUsableSanmaTile(tile),
-      ) &&
-      Object.values(tileCounts).every(
-        (count) => count <= 4,
-      )
-    );
-  }
-
-/*
-
-* ==========================================
-* イベント
-* ==========================================
-*/
-document
-.getElementById("newGame")
-.addEventListener(
-  "click",
-  makeOpeningHand,
-);
-
-document
-.getElementById("resetButton")
-.addEventListener(
-"click",
-  makeOpeningHand,
-);
-
-document
-.getElementById("applyHand")
-.addEventListener(
-"click",
-  applyTextHand,
-);
-
-/*
-
-* 候補表示の開閉
-*/
-candidateToggle.addEventListener(
-  "click",
-  () => {
-    
-    const isExpanded =
-    candidateToggle.getAttribute(
-      "aria-expanded",
-    ) === "true";
-    
-    candidateToggle.setAttribute(
-      "aria-expanded",
-      String(!isExpanded),
-    );
-    
-    candidateList.hidden =
-    isExpanded;
-    
-    candidateToggle
-    .querySelector("span")
-    .textContent =
-    isExpanded
-    ? "▼"
-    : "▲";
-  },
-);
-
-/*
-
-* ==========================================
-* 標準形 / 特殊形込み 切り替え
-* ==========================================
-*/
-document
-.getElementById("standardLink")
-.addEventListener(
-  "click",
-  event => {
-    
-    event.preventDefault();
-    
-    /*
-    * standard ⇔ all
-    */
-    analysisMode =
-    analysisMode === "standard"
-    ? "all"
-    : "standard";
-    
-    showCandidates();
-  },
-);
-
-/*
-
-* ==========================================
-* 起動
-* ==========================================
-*/
+renderAnalysisMode();
 makeOpeningHand();
