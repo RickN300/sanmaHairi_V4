@@ -1,7 +1,5 @@
 :root {
   --ink: #1c2328;
-  --muted: #646c70;
-  --line: #c9cdce;
   --blue: #001b9a;
   --red: #e44d46;
   --green: #329150;
@@ -41,6 +39,8 @@ body {
   border-top: 2px solid rgba(235, 70, 70, 0.4);
   border-bottom: 2px solid rgba(235, 70, 70, 0.4);
 }
+
+/* ツールバー */
 .toolbar {
   position: relative;
   z-index: 1;
@@ -70,7 +70,7 @@ body {
 .link-button {
   padding: 0;
   border: 0;
-  color: #001b9a;
+  color: var(--blue);
   background: none;
   text-decoration: underline;
   font-size: 14px;
@@ -101,6 +101,8 @@ body {
   color: #687075;
   font-size: 11px;
 }
+
+/* 手牌 */
 .board {
   position: relative;
   z-index: 1;
@@ -135,6 +137,12 @@ body {
   margin-left: 8px;
   color: #777;
 }
+.hand-line {
+  display: flex;
+  justify-content: center;
+  align-items: flex-end;
+  gap: 4px;
+}
 .tiles {
   display: flex;
   justify-content: center;
@@ -155,7 +163,8 @@ body {
   border-radius: 3px;
   box-shadow: 0 2px 2px #a4a6a1;
   font-family: serif;
-  font-size: 22px;
+  font-size: 17px;
+  white-space: nowrap;
   font-weight: 700;
   line-height: 1;
   user-select: none;
@@ -172,34 +181,13 @@ body {
 .tile.honor {
   color: #343a40;
 }
-.tile.red {
-  color: var(--red);
-}
-.tile:hover,
-.tile.selected {
+#handTiles .tile:hover {
   transform: translateY(-5px);
   border-color: var(--red);
   cursor: pointer;
 }
-.draw-area {
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  gap: 9px;
-  margin-top: 8px;
-}
-.draw-label {
-  color: #666;
-  font-size: 12px;
-}
-.drawn {
-  width: 35px;
-  height: 50px;
-  border-top-color: #b4712e;
-}
-.drawn.empty {
-  color: #aaa;
-  font-size: 18px;
+.drawn-tile {
+  margin-left: 4px;
 }
 .instruction {
   padding: 10px 0;
@@ -207,6 +195,8 @@ body {
   font-size: 12px;
   text-align: center;
 }
+
+/* 解析モードと打牌候補 */
 .result-heading {
   display: flex;
   justify-content: center;
@@ -236,9 +226,6 @@ body {
   border-radius: 2px;
   font-size: 11px;
 }
-.analysis-mode.kan-mode {
-  background: var(--red);
-}
 .candidate-list {
   min-height: 150px;
   padding: 2px 0 12px;
@@ -248,7 +235,9 @@ body {
   justify-content: center;
   align-items: center;
   gap: 7px;
-  height: 31px;
+  flex-wrap: wrap;
+  min-height: 31px;
+  padding: 4px 0;
 }
 .candidate .discard-label {
   margin-right: 1px;
@@ -256,6 +245,9 @@ body {
 .candidate .acceptance {
   display: flex;
   gap: 2px;
+  flex-wrap: wrap;
+  max-width: 430px;
+  align-items: center;
 }
 .mini-tile {
   display: inline-grid;
@@ -267,8 +259,22 @@ body {
   border: 1px solid #aaa;
   border-radius: 2px;
   font-family: serif;
-  font-size: 15px;
+  font-size: 12px;
+  white-space: nowrap;
   font-weight: 700;
+}
+.tile-count {
+  color: #555;
+  font-size: 10px;
+  margin-left: -5px;
+  margin-right: 2px;
+  align-self: center;
+}
+.ukeire-total {
+  min-width: 42px;
+  color: var(--red);
+  font-weight: 700;
+  text-align: right;
 }
 .candidate .shanten {
   margin-left: 8px;
@@ -283,6 +289,34 @@ body {
   color: #999;
   text-align: center;
 }
+
+/* 手牌と候補に共通の牌画像 */
+.image-tile {
+  background-repeat: no-repeat;
+  background-color: transparent;
+  border: 0;
+  box-shadow: none;
+  background-origin: border-box;
+}
+
+/* 和了表示 */
+.agari-message {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  min-height: 150px;
+  color: #555;
+}
+.agari-message strong {
+  color: var(--red);
+  font-size: 25px;
+}
+.agari-message span {
+  font-size: 13px;
+}
+
+/* 捨て牌と配牌の引き直し */
 .history-wrap {
   padding-top: 14px;
   border-top: 2px solid #bbb;
@@ -292,16 +326,20 @@ body {
   color: #666;
   font-size: 12px;
 }
-.history-wrap textarea {
-  display: block;
+.discard-list {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 3px;
+  max-width: 225px;
+  min-height: 50px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.discard-list .tile {
   width: 100%;
-  height: 115px;
-  padding: 6px;
-  resize: vertical;
-  border: 1px solid #888;
-  color: #222;
-  background: #fff;
-  font: 12px/1.45 monospace;
+  height: auto;
+  aspect-ratio: 7 / 10;
 }
 .controls {
   display: flex;
@@ -309,18 +347,12 @@ body {
   gap: 8px;
   padding-top: 12px;
 }
-.primary-button,
 .secondary-button {
   padding: 7px 13px;
   border: 1px solid #777;
   border-radius: 2px;
   background: #f1f2ef;
   font-size: 12px;
-}
-.primary-button {
-  color: #fff;
-  border-color: #17319f;
-  background: #17319f;
 }
 .wall-label {
   margin-left: auto;
@@ -343,30 +375,8 @@ body {
 .notes p {
   margin: 2px 0;
 }
-.candidate {
-  flex-wrap: wrap;
-  min-height: 31px;
-  height: auto;
-  padding: 4px 0;
-}
-.candidate .acceptance {
-  flex-wrap: wrap;
-  max-width: 430px;
-  align-items: center;
-}
-.tile-count {
-  color: #555;
-  font-size: 10px;
-  margin-left: -5px;
-  margin-right: 2px;
-  align-self: center;
-}
-.ukeire-total {
-  min-width: 42px;
-  color: #e44d46;
-  font-weight: 700;
-  text-align: right;
-}
+
+/* 幅600px以下では手牌を7枚ずつ2段に並べる */
 @media (max-width: 600px) {
   .frame {
     width: calc(100% - 16px);
@@ -377,6 +387,9 @@ body {
     width: 100%;
     margin: 3px 0 0;
   }
+  .toolbar input {
+    width: 115px;
+  }
   .mode-row {
     flex-wrap: wrap;
     gap: 4px;
@@ -385,11 +398,6 @@ body {
   .rule-note {
     width: 100%;
     margin: 3px 0 0;
-  }
-  .tile {
-    width: 29px;
-    height: 43px;
-    font-size: 18px;
   }
   .hand-area {
     overflow-x: auto;
@@ -401,8 +409,15 @@ body {
   }
   .tiles {
     flex-wrap: nowrap;
+    width: 215px;
+    min-height: 92px;
+    display: grid;
+    grid-template-columns: repeat(7, 29px);
+    grid-auto-rows: 43px;
+    justify-content: flex-start;
+    align-content: flex-start;
   }
-  .drawn {
+  .tile {
     width: 29px;
     height: 43px;
   }
@@ -413,13 +428,12 @@ body {
   .candidate .acceptance {
     max-width: 210px;
   }
-  .mini-tile {
-    width: 22px;
-    height: 24px;
-    font-size: 13px;
-  }
   .candidate .shanten {
     margin-left: 2px;
+  }
+  .discard-list {
+    max-width: 189px;
+    min-height: 42px;
   }
   .controls {
     flex-wrap: wrap;
@@ -428,111 +442,4 @@ body {
     margin-left: 0;
     width: 100%;
   }
-  .toolbar input {
-    width: 115px;
-  }
-}
-.image-tile {
-  background-repeat: no-repeat;
-  background-color: #f9f9f3;
-  background-origin: border-box;
-}
-.agari-message {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 16px;
-  min-height: 150px;
-  color: #555;
-}
-.image-tile {
-  background-color: transparent;
-  border: 0;
-  box-shadow: none;
-  background-origin: border-box;
-}
-.tile.image-tile {
-  width: 35px;
-  height: 50px;
-}
-.mini-tile.image-tile {
-  width: 25px;
-  height: 27px;
-}
-.drawn-tile {
-  margin-left: 4px;
-}
-.agari-message strong {
-  color: #e44d46;
-  font-size: 25px;
-}
-.agari-message span {
-  font-size: 13px;
-}
-
-@media (max-width: 600px) {
-  .hand-area {
-    overflow-x: auto;
-  }
-
-  .hand-line {
-    width: max-content;
-    min-width: 100%;
-    align-items: flex-start;
-    gap: 4px;
-  }
-
-  .tiles {
-    width: 215px;
-    min-height: 92px;
-    display: grid;
-    grid-template-columns: repeat(7, 29px);
-    grid-auto-rows: 43px;
-    justify-content: flex-start;
-    align-content: flex-start;
-  }
-
-  .tile.image-tile,
-  .drawn.image-tile {
-    width: 29px;
-    height: 43px;
-  }
-
-  .draw-area {
-    padding-left: 4px;
-  }
-}
-.tile {
-  font-size: 17px;
-  white-space: nowrap;
-}
-.mini-tile {
-  font-size: 12px;
-  white-space: nowrap;
-}
-.hand-line {
-  display: flex;
-  justify-content: center;
-  align-items: flex-end;
-  gap: 4px;
-}
-.draw-area {
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  gap: 5px;
-  padding-left: 4px;
-}
-.result-group {
-  display: flex;
-  align-items: center;
-  gap: 3px;
-}
-.result-group > b {
-  color: #687075;
-  font-size: 11px;
-  font-weight: 400;
-}
-.winning-group > b {
-  color: #e44d46;
 }
